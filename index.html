@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Campus Bites | College Canteen</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="navbar">
+  <a href="#" class="logo">🍔 Campus Bites</a>
+  <nav>
+    <a href="#home">Home</a>
+    <a href="#menu">Menu</a>
+    <a href="#orders">My Orders</a>
+    <a href="#admin">Admin</a>
+  </nav>
+  <button class="cart-btn" onclick="toggleCart()">
+    🛒 Cart <span id="cartCount">0</span>
+  </button>
+</header>
+
+<section class="hero" id="home">
+  <div class="hero-content">
+    <span class="tag">YOUR CAMPUS FOOD PARTNER</span>
+    <h1>Hungry? Your food is just a click away!</h1>
+    <p>Order your favourite campus food without waiting in long queues.</p>
+    <a href="#menu" class="primary-btn">Explore Menu →</a>
+  </div>
+  <div class="hero-image">🍔 🍕 🍟</div>
+</section>
+
+<section class="features">
+  <div>⚡ <b>Quick Ordering</b><small>Easy and simple</small></div>
+  <div>🥗 <b>Fresh Food</b><small>Made with care</small></div>
+  <div>💵 <b>Pay at Canteen</b><small>No online payment</small></div>
+</section>
+
+<section class="menu-section" id="menu">
+  <div class="section-heading">
+    <span class="tag">OUR MENU</span>
+    <h2>Explore Delicious Food</h2>
+    <p>Choose your favourite food from our canteen.</p>
+  </div>
+
+  <input type="text" id="searchInput"
+    placeholder="🔍 Search food..."
+    oninput="renderMenu()">
+
+  <div class="categories">
+    <button class="active" onclick="setCategory('All',this)">All</button>
+    <button onclick="setCategory('Snacks',this)">Snacks</button>
+    <button onclick="setCategory('Pizza',this)">Pizza</button>
+    <button onclick="setCategory('Drinks',this)">Drinks</button>
+    <button onclick="setCategory('Meals',this)">Meals</button>
+  </div>
+
+  <div class="food-grid" id="foodGrid"></div>
+</section>
+
+<section class="orders-section" id="orders">
+  <div class="section-heading">
+    <span class="tag">ORDER TRACKING</span>
+    <h2>Track Your Order</h2>
+    <p>Enter your order ID to check its current status.</p>
+  </div>
+  <div class="track-box">
+    <input id="trackId" placeholder="Enter Order ID">
+    <button class="primary-btn" onclick="trackOrder()">Track Order</button>
+    <div id="trackResult"></div>
+  </div>
+  <h3>Recent Orders</h3>
+  <div id="myOrders"></div>
+</section>
+
+<section class="admin-section" id="admin">
+  <div class="section-heading">
+    <span class="tag">ADMIN PANEL</span>
+    <h2>Canteen Management</h2>
+    <p>Manage incoming customer orders.</p>
+  </div>
+  <div class="admin-login" id="adminLogin">
+    <input id="adminUser" placeholder="Admin username">
+    <input id="adminPass" type="password" placeholder="Admin password">
+    <button class="primary-btn" onclick="adminLogin()">Login</button>
+    <p id="adminMessage"></p>
+  </div>
+  <div id="adminPanel" hidden>
+    <button class="secondary-btn" onclick="adminLogout()">Logout</button>
+    <div id="adminOrders"></div>
+  </div>
+</section>
+
+<div class="cart-overlay" id="cartOverlay" onclick="toggleCart()"></div>
+<aside class="cart-panel" id="cartPanel">
+  <div class="cart-header">
+    <h2>Your Cart 🛒</h2>
+    <button onclick="toggleCart()">✕</button>
+  </div>
+  <div id="cartItems"></div>
+  <div class="cart-total">Total: ₹<span id="cartTotal">0</span></div>
+  <div class="checkout">
+    <input id="customerName" placeholder="Your name">
+    <input id="customerPhone" placeholder="Phone number" maxlength="10">
+    <textarea id="customerNote" placeholder="Any special instructions?"></textarea>
+    <p>Payment method: <b>Cash at Canteen</b></p>
+    <button class="primary-btn" onclick="placeOrder()">Place Order</button>
+    <p id="checkoutMessage"></p>
+  </div>
+</aside>
+
+<footer>
+  <h2>🍔 Campus Bites</h2>
+  <p>Good Food. Great Campus Moments.</p>
+  <p>© 2026 Campus Bites | College Canteen</p>
+</footer>
+
+<script>
+let foods = [];
+let cart = [];
+let category = "All";
+let isAdmin = false;
+
+const fallbackFoods = [
+  {id:1,name:"Cheese Burger",category:"Snacks",price:60,emoji:"🍔"},
+  {id:2,name:"Margherita Pizza",category:"Pizza",price:120,emoji:"🍕"},
+  {id:3,name:"French Fries",category:"Snacks",price:50,emoji:"🍟"},
+  {id:4,name:"Cold Coffee",category:"Drinks",price:70,emoji:"🥤"},
+  {id:5,name:"Veg Sandwich",category:"Snacks",price:45,emoji:"🥪"},
+  {id:6,name:"Veg Thali",category:"Meals",price:100,emoji:"🍱"},
+  {id:7,name:"Chocolate Shake",category:"Drinks",price:80,emoji:"🥛"},
+  {id:8,name:"Paneer Roll",category:"Meals",price:75,emoji:"🌯"}
+];
+
+async function request(url, options={}) {
+  const response = await fetch(url, {
+    credentials:"same-origin",
+    headers:{"Content-Type":"application/json",...(options.headers||{})},
+    ...options
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.message || "Something went wrong");
+  return data;
+}
+
+async function loadFoods() {
+  try {
+    const data = await request("/api/foods");
+    foods = data.foods || data;
+    if (!Array.isArray(foods) || !foods.length) foods = fallbackFoods;
+  } catch {
+    foods = fallbackFoods;
+  }
+  renderMenu();
+}
+
+function renderMenu() {
+  const search = document.getElementById("searchInput").value.toLowerCase();
+  const filtered = foods.filter(food =>
+    (category === "All" || food.category === category) &&
+    food.name.toLowerCase().includes(search)
+  );
+
+  document.getElementById("foodGrid").innerHTML = filtered.map(food => `
+    <article class="food-card">
+      <div class="food-image">${food.emoji || "🍽️"}</div>
+      <div class="food-info">
+        <span class="food-category">${food.category}</span>
+        <h3>${escapeHTML(food.name)}</h3>
+        <div class="food-bottom">
+          <b>₹${food.price}</b>
+          <button onclick="addToCart(${food.id})">+ Add</button>
+        </div>
+      </div>
+    </article>
+  `).join("") || "<p>No food found.</p>";
+}
+
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, char => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  })[char]);
+}
+
+function setCategory(value, button) {
+  category = value;
+  document.querySelectorAll(".categories button").forEach(b=>b.classList.remove("active"));
+  button.classList.add("active");
+  renderMenu();
+}
+
+function addToCart(id) {
+  const food = foods.find(f=>f.id===id);
+  if (!food) return;
+  const existing = cart.find(item=>item.id===id);
+  if (existing) existing.quantity++;
+  else cart.push({...food,quantity:1});
+  updateCart();
+  document.getElementById("checkoutMessage").textContent = "";
+}
+
+function changeQuantity(id, amount) {
+  const item = cart.find(f=>f.id===id);
+  if (!item) return;
+  item.quantity += amount;
+  cart = cart.filter(f=>f.quantity>0);
+  updateCart();
+}
+
+function updateCart() {
+  const count = cart.reduce((sum,item)=>sum+item.quantity,0);
+  const total = cart.reduce((sum,item)=>sum+item.price*item.quantity,0);
+  document.getElementById("cartCount").textContent = count;
+  document.getElementById("cartTotal").textContent = total;
+  document.getElementById("cartItems").innerHTML = cart.map(item=>`
+    <div class="cart-item">
+      <div><b>${escapeHTML(item.name)}</b><p>₹${item.price} each</p></div>
+      <div class="quantity">
+        <button onclick="changeQuantity(${item.id},-1)">−</button>
+        ${item.quantity}
+        <button onclick="changeQuantity(${item.id},1)">+</button>
+      </div>
+    </div>
+  `).join("") || "<p>Your cart is empty.</p>";
+}
+
+function toggleCart() {
+  document.getElementById("cartPanel").classList.toggle("open");
+  document.getElementById("cartOverlay").classList.toggle("show");
+}
+
+async function placeOrder() {
+  const name = document.getElementById("customerName").value.trim();
+  const phone = document.getElementById("customerPhone").value.trim();
+  const note = document.getElementById("customerNote").value.trim();
+  const message = document.getElementById("checkoutMessage");
+
+  if (!cart.length) return message.textContent="Please add food to your cart.";
+  if (!name || !/^\d{10}$/.test(phone))
+    return message.textContent="Enter your name and valid 10-digit phone number.";
+
+  try {
+    const result = await request("/api/orders", {
+      method:"POST",
+      body:JSON.stringify({
+        customerName:name,
+        phone,
+        note,
+        items:cart.map(item=>({foodId:item.id,quantity:item.quantity})),
+        paymentMethod:"Cash at Canteen"
+      })
+    });
+    message.textContent = "Order placed! Your Order ID: " + result.orderId;
+    cart=[];
+    updateCart();
+    loadMyOrders();
+  } catch(error) {
+    message.textContent = error.message + ". Make sure the server is running.";
+  }
+}
+
+async function trackOrder() {
+  const id = document.getElementById("trackId").value.trim();
+  const result = document.getElementById("trackResult");
+  if (!id) return result.textContent="Enter an order ID.";
+  try {
+    const data = await request("/api/orders/" + encodeURIComponent(id));
+    const order = data.order || data;
+    result.textContent = "Order status: " + order.status;
+  } catch(error) {
+    result.textContent = error.message;
+  }
+}
+
+async function loadMyOrders() {
+  try {
+    const data = await request("/api/my-orders");
+    const orders = data.orders || data;
+    document.getElementById("myOrders").innerHTML = orders.map(order=>`
+      <div class="order-card">
+        <b>Order #${order.id}</b>
+        <span>${escapeHTML(order.status)}</span>
+        <p>Total: ₹${order.total}</p>
+      </div>
+    `).join("") || "<p>No orders yet.</p>";
+  } catch {
+    document.getElementById("myOrders").textContent="Place an order to see it here.";
+  }
+}
+
+async function adminLogin() {
+  const username = document.getElementById("adminUser").value;
+  const password = document.getElementById("adminPass").value;
+  try {
+    await request("/api/admin/login", {
+      method:"POST",body:JSON.stringify({username,password})
+    });
+    isAdmin=true;
+    document.getElementById("adminLogin").hidden=true;
+    document.getElementById("adminPanel").hidden=false;
+    loadAdminOrders();
+  } catch(error) {
+    document.getElementById("adminMessage").textContent=error.message;
+  }
+}
+
+async function loadAdminOrders() {
+  if (!isAdmin) return;
+  try {
+    const data=await request("/api/admin/orders");
+    const orders=data.orders || data;
+    document.getElementById("adminOrders").innerHTML=orders.map(order=>`
+      <div class="order-card">
+        <b>Order #${order.id} — ${escapeHTML(order.customerName)}</b>
+        <p>${escapeHTML(order.phone)} | ₹${order.total}</p>
+        <p>${escapeHTML(order.status)}</p>
+        <select onchange="updateOrderStatus(${order.id},this.value)">
+          ${["Received","Preparing","Ready","Completed","Cancelled"].map(s=>
+            `<option ${s===order.status?"selected":""}>${s}</option>`).join("")}
+        </select>
+      </div>
+    `).join("") || "<p>No orders received.</p>";
+  } catch(error) {
+    document.getElementById("adminOrders").textContent=error.message;
+  }
+}
+
+async function updateOrderStatus(id,status) {
+  try {
+    await request("/api/admin/orders/"+id, {
+      method:"PATCH",body:JSON.stringify({status})
+    });
+    loadAdminOrders();
+  } catch(error) {
+    alert(error.message);
+  }
+}
+
+async function adminLogout() {
+  try { await request("/api/admin/logout",{method:"POST"}); } catch {}
+  isAdmin=false;
+  document.getElementById("adminLogin").hidden=false;
+  document.getElementById("adminPanel").hidden=true;
+}
+
+loadFoods();
+updateCart();
+loadMyOrders();
+</script>
+
+</body>
+</html>
