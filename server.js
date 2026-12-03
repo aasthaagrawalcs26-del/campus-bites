@@ -194,6 +194,8 @@ app.get("/", (req,res) => {
   res.sendFile(path.join(__dirname,"index.html"));
 });
 
-app.listen(PORT, () => {
-  console.log(`Campus Bites is running at http://localhost:${PORT}`);
+const Port = process.env.PORT||3000;
+
+ app.listen(PORT,'0.0.0.0',()=>{
+   console.log('Campus Bites is running on port${PORT}');
 });
